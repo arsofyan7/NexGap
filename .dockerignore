@@ -1,0 +1,33 @@
+# Local virtual environments
+.venv/
+venv/
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# Local runtime data & logs (mounted via volume instead)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Git & editor files
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Docs not needed inside image
+guidelines/
+README.md
