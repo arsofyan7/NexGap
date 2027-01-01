@@ -657,6 +657,36 @@ def save_supplier_matches_batch(
     return len(matches)
 
 
+def replace_supplier_matches_batch(
+    cluster_id: int,
+    matches: list[dict[str, Any]],
+    db_path: str | None = None,
+) -> int:
+    """Replace existing supplier_matches for a cluster (used on manual recheck)."""
+    with get_conn(db_path) as conn:
+        conn.execute("DELETE FROM supplier_matches WHERE cluster_id = ?", (cluster_id,))
+        for m in matches:
+            conn.execute(
+                """
+                INSERT INTO supplier_matches
+                    (cluster_id, name, region, channel, price_hint, url, gap_status, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    cluster_id,
+                    m["name"][:250],
+                    m.get("region", "GLOBAL"),
+                    m.get("channel", ""),
+                    m.get("price_hint", ""),
+                    m.get("url", ""),
+                    m["gap_status"],
+                    (m.get("notes") or "")[:1000],
+                ),
+            )
+        conn.commit()
+    return len(matches)
+
+
 def get_supplier_matches(cluster_id: int, db_path: str | None = None) -> list[dict[str, Any]]:
     with get_conn(db_path) as conn:
         rows = conn.execute(

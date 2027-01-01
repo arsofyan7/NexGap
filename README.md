@@ -165,6 +165,7 @@ Copy `.env.example` to `.env` and fill in your API keys. See [guidelines/API_KEY
 | `OPENROUTER_API_KEY` | *(empty)* | Fallback LLM #3 |
 | `OPENROUTER_MODEL` | `nvidia/nemotron-3.5-lightning:free` | OpenRouter free model ID |
 | `GITHUB_TOKEN` | *(empty)* | Raises GitHub Search rate limits (Issues & Supply Checker) |
+| `TAVILY_API_KEY` | *(empty)* | Enables web competitor/supplier search via Tavily API (1,000 credits/month free) |
 | `YOUTUBE_API_KEY` | *(empty)* | Enables YouTube video/comment pain-point scraping |
 | `OPENALEX_EMAIL` | *(empty)* | Enables OpenAlex polite pool (`mailto`) |
 | `TELEGRAM_BOT_TOKEN` | *(empty)* | Enables Telegram bot & daily digests |

@@ -1740,6 +1740,46 @@
       if (dr) dr.classList.remove('wide');
     }
 
+    function _buildSmartSearchLinks(d) {
+      let kw = '';
+      try {
+        const arr = JSON.parse(d.search_keywords || '[]');
+        if (Array.isArray(arr) && arr.length) kw = String(arr[0]);
+      } catch {}
+      if (!kw) kw = String(d.title || '').split(/\s+/).slice(0, 4).join(' ');
+      const q = encodeURIComponent(kw);
+      const qSol = encodeURIComponent(kw + ' tool alternative');
+      const links = [
+        { label: 'Google ↗', url: `https://www.google.com/search?q=${qSol}` },
+        { label: 'AlternativeTo ↗', url: `https://alternativeto.net/browse/search/?q=${q}` },
+        { label: 'GitHub ↗', url: `https://github.com/search?q=${q}&type=repositories&s=stars` },
+      ];
+      if (d.product_type === 'PHYSICAL' || d.product_type === 'HYBRID') {
+        links.push(
+          { label: 'e-Katalog ↗', url: `https://e-katalog.lkpp.go.id/id/search-produk?q=${q}` },
+          { label: 'Indotrading ↗', url: `https://www.indotrading.com/search/${encodeURIComponent(kw.replace(/\s+/g, '-'))}/` },
+          { label: 'Alibaba ↗', url: `https://www.alibaba.com/trade/search?SearchText=${q}` },
+        );
+      }
+      return links.map(l => `<a class="tv-chip mono" href="${l.url}" target="_blank" rel="noopener">${l.label}</a>`).join('');
+    }
+
+    async function recheckSuppliers(oppId) {
+      const btn = document.getElementById('recheckSupBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Mengecek...'; }
+      try {
+        const res = await fetch(`/api/opportunities/${oppId}/recheck-suppliers`, { method: 'POST' });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          alert(err.detail || 'Gagal cek ulang supplier');
+          return;
+        }
+        await Promise.all([openOppDetail(oppId), loadOpportunities()]);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '↻ Cek Ulang'; }
+      }
+    }
+
     async function openOppDetail(id) {
       const dr = document.querySelector('#oppDrawerBg .drawer');
       if (dr) dr.classList.remove('wide');
@@ -1752,7 +1792,28 @@
       const res = await fetch(`/api/opportunities/${id}`);
       const d = await res.json();
       const evHtml = (d.evidence || []).map(e => `<li><a href="${esc(e.url)}" target="_blank" rel="noopener">[${esc(e.source)}] ${esc(e.title)}</a></li>`).join('');
-      const supHtml = (d.suppliers || []).map(s => `<li><span class="mono" style="color:var(--mint);">[${esc(s.channel)} · ${esc(s.gap_status)}]</span> ${esc(s.name)} <span style="color:var(--muted);">(${esc(s.price_hint || '-')})</span></li>`).join('');
+      const allSuppliers = d.suppliers || [];
+      const verdictRow = allSuppliers.find(s => s.channel === 'VERDICT');
+      const realSuppliers = allSuppliers.filter(s => s.channel !== 'VERDICT');
+      const verdictHtml = verdictRow
+        ? `<div class="tv-note ${verdictRow.gap_status === 'BLUE_OCEAN' || verdictRow.gap_status === 'ARBITRAGE_READY' ? 'conv' : ''}" style="margin-bottom:8px;">
+            <div class="mono" style="font-size:10px;font-weight:700;color:${verdictRow.gap_status === 'BLUE_OCEAN' || verdictRow.gap_status === 'ARBITRAGE_READY' ? 'var(--mint)' : 'var(--blue)'};margin-bottom:2px;">
+              KESIMPULAN KOMPETITOR · ${esc(verdictRow.gap_status)} (${esc(verdictRow.price_hint || 'openrouter')})
+            </div>
+            ${esc(verdictRow.notes || '')}
+          </div>`
+        : '';
+      const supHtml = realSuppliers.map(s => {
+        const chColor = (s.channel === 'TAVILY_WEB' || s.channel === 'WEB') ? 'var(--blue)' : s.channel === 'EKATALOG' ? 'var(--amber)' : 'var(--mint)';
+        const nameEl = s.url
+          ? `<a href="${esc(s.url)}" target="_blank" rel="noopener" style="font-weight:600;">${esc(s.name)} ↗</a>`
+          : `<span>${esc(s.name)}</span>`;
+        return `<li>
+          <div><span class="mono" style="color:${chColor};font-size:11px;">[${esc(s.channel)} · ${esc(s.gap_status)}]</span> ${nameEl} <span style="color:var(--muted);font-size:11.5px;">(${esc(s.price_hint || '-')})</span></div>
+          ${s.notes ? `<div style="font-size:11.5px;color:var(--text-sec);margin-top:3px;">${esc(s.notes)}</div>` : ''}
+        </li>`;
+      }).join('');
+      const smartLinks = _buildSmartSearchLinks(d);
 
       document.getElementById('drawerTitle').textContent = d.title;
       document.getElementById('drawerMeta').innerHTML = `
@@ -1779,8 +1840,16 @@
           <ul class="drawer-list">${evHtml || '<li style="color:var(--muted)">Tidak ada bukti.</li>'}</ul>
         </div>
         <div>
-          <div class="drawer-section-title mono">Supplier / Kompetitor (${(d.suppliers || []).length})</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <div class="drawer-section-title mono" style="margin:0;">Supplier / Kompetitor (${realSuppliers.length})</div>
+            <button id="recheckSupBtn" class="mini-btn run mono" onclick="recheckSuppliers(${d.id})">↻ Cek Ulang</button>
+          </div>
+          ${verdictHtml}
           <ul class="drawer-list">${supHtml || '<li style="color:var(--muted)">Tidak ada data supplier.</li>'}</ul>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">
+            <span class="mono" style="font-size:10.5px;color:var(--muted);align-self:center;">Cari manual:</span>
+            ${smartLinks}
+          </div>
         </div>
       `;
       document.getElementById('drawerFoot').innerHTML = `

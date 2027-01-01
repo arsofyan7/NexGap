@@ -42,11 +42,25 @@ class LLMRouter:
             providers.append("openrouter-free")
         return providers
 
-    def generate_text(self, prompt: str, system_prompt: str, max_retries: int = 2) -> tuple[str, str]:
-        providers = self._available_providers()
+    def generate_text(
+        self,
+        prompt: str,
+        system_prompt: str,
+        max_retries: int = 2,
+        preferred_providers: list[str] | None = None,
+        only_preferred: bool = False,
+    ) -> tuple[str, str]:
+        available = self._available_providers()
+        if preferred_providers:
+            ordered = [p for p in preferred_providers if p in available]
+            if not only_preferred:
+                ordered.extend(p for p in available if p not in ordered)
+            providers = ordered
+        else:
+            providers = available
         if not providers:
             raise LLMAllProvidersUnavailableError(
-                "No LLM API key configured (GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY)."
+                "No allowed LLM API key configured for this task."
             )
 
         last_err: Exception | None = None
@@ -96,12 +110,25 @@ class LLMRouter:
 
         raise LLMAllProvidersUnavailableError(f"All free-tier LLM providers failed or on cooldown: {last_err}")
 
-    def generate_json(self, prompt: str, system_prompt: str, max_retries: int = 2) -> tuple[Any, str]:
+    def generate_json(
+        self,
+        prompt: str,
+        system_prompt: str,
+        max_retries: int = 2,
+        preferred_providers: list[str] | None = None,
+        only_preferred: bool = False,
+    ) -> tuple[Any, str]:
         strict_system = (
             f"{system_prompt}\n\n"
             "CRITICAL: Respond with valid JSON only. Do not include markdown fences or commentary."
         )
-        raw_text, provider = self.generate_text(prompt, strict_system, max_retries=max_retries)
+        raw_text, provider = self.generate_text(
+            prompt,
+            strict_system,
+            max_retries=max_retries,
+            preferred_providers=preferred_providers,
+            only_preferred=only_preferred,
+        )
         parsed = _extract_json(raw_text)
         return parsed, provider
 

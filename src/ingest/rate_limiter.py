@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_MIN_INTERVALS: dict[str, float] = {
     "reddit": 6.5,           # Unauthenticated Reddit .json (~10 req/min)
     "github": 6.5,           # Unauthenticated Search API (10 req/min); lowered if token set
+    "tavily": 1.2,           # Free tier 100 req/min (1,000 credits/month)
     "arxiv": 3.2,            # Official arXiv guideline: >= 3s between requests
     "semantic_scholar": 3.0, # Strict free-tier burst limit
     "threads": 2.0,

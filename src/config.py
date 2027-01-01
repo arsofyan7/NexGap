@@ -98,6 +98,7 @@ class Config:
 
     # Optional API tokens
     github_token: str = os.getenv("GITHUB_TOKEN", "")
+    tavily_api_key: str = os.getenv("TAVILY_API_KEY", "")
     openalex_email: str = os.getenv("OPENALEX_EMAIL", "")
     youtube_api_key: str = os.getenv("YOUTUBE_API_KEY", "")
     threads_access_token: str = os.getenv("THREADS_ACCESS_TOKEN", "")

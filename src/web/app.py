@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from src.analyzer.cluster import run_clustering_batch
 from src.analyzer.scorer import generate_deep_dive, run_scoring_batch
-from src.analyzer.supplier_check import run_supplier_check_batch
+from src.analyzer.supplier_check import recheck_cluster_suppliers, run_supplier_check_batch
 from src.db import (
     count_opportunities,
     create_custom_topic,
@@ -310,6 +310,17 @@ async def api_get_opportunity(opp_id: int) -> dict:
     if not detail:
         raise HTTPException(status_code=404, detail="Opportunity not found")
     return detail
+
+
+@app.post("/api/opportunities/{opp_id}/recheck-suppliers")
+async def api_recheck_opportunity_suppliers(opp_id: int) -> dict:
+    detail = get_opportunity_detail(opp_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    result = await asyncio.to_thread(recheck_cluster_suppliers, int(detail["cluster_id"]))
+    if not result.get("ok"):
+        raise HTTPException(status_code=500, detail=result.get("reason") or "Gagal cek ulang supplier")
+    return result
 
 
 @app.post("/api/opportunities/{opp_id}/decision")
