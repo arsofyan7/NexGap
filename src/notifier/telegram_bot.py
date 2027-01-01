@@ -228,8 +228,9 @@ async def handle_decision_callback(update: Update, context: ContextTypes.DEFAULT
         await query.message.reply_text(f"Peluang #{opp_id} diarsipkan (ARCHIVE).")
     elif decision == "DEEP_DIVE":
         await query.message.reply_text(f"Menyusun Bedah MVP & Supplier untuk peluang #{opp_id}...")
-        breakdown = generate_deep_dive(opp_id)
-        await query.message.reply_text(breakdown[:3900])
+        breakdown, was_cached = generate_deep_dive(opp_id)
+        prefix = "[Tersimpan]\n\n" if was_cached else ""
+        await query.message.reply_text((prefix + breakdown)[:3900])
     elif decision in ("SMOKE_TEST", "LAUNCH"):
         if decision == "SMOKE_TEST":
             upsert_smoke_test(opp_id, goal_signups=50, deadline_days=7)

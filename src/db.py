@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS opportunities (
     score_research REAL NOT NULL,
     recommended_action TEXT NOT NULL,
     brief_markdown TEXT NOT NULL,
+    deep_dive_markdown TEXT,
+    deep_dive_updated_at TEXT,
     user_decision TEXT DEFAULT 'PENDING',
     notified_telegram INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -203,6 +205,12 @@ def get_conn(db_path: str | None = None) -> Iterator[sqlite3.Connection]:
 def init_db(db_path: str | None = None) -> None:
     with get_conn(db_path) as conn:
         conn.executescript(SCHEMA_SQL)
+        # Safe additive migration for existing SQLite databases
+        opp_cols = {r["name"] for r in conn.execute("PRAGMA table_info(opportunities)").fetchall()}
+        if "deep_dive_markdown" not in opp_cols:
+            conn.execute("ALTER TABLE opportunities ADD COLUMN deep_dive_markdown TEXT")
+        if "deep_dive_updated_at" not in opp_cols:
+            conn.execute("ALTER TABLE opportunities ADD COLUMN deep_dive_updated_at TEXT")
         conn.commit()
 
 
@@ -586,6 +594,19 @@ def mark_opportunities_notified(opp_ids: list[int], db_path: str | None = None) 
         conn.execute(
             f"UPDATE opportunities SET notified_telegram = 1, updated_at = datetime('now') WHERE id IN ({placeholders})",
             opp_ids,
+        )
+        conn.commit()
+
+
+def save_opportunity_deep_dive(opp_id: int, markdown: str, db_path: str | None = None) -> None:
+    with get_conn(db_path) as conn:
+        conn.execute(
+            """
+            UPDATE opportunities
+            SET deep_dive_markdown = ?, deep_dive_updated_at = datetime('now'), updated_at = datetime('now')
+            WHERE id = ?
+            """,
+            (markdown, opp_id),
         )
         conn.commit()
 

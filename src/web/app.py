@@ -90,6 +90,7 @@ app = FastAPI(title="NexGap Virtual Office", version="1.0.0", lifespan=lifespan)
 
 class DecisionRequest(BaseModel):
     decision: Literal["SHORTLIST", "DEEP_DIVE", "SMOKE_TEST", "LAUNCH", "ARCHIVE"]
+    force: bool = False
 
 
 class ContentAssetPatchRequest(BaseModel):
@@ -338,8 +339,11 @@ async def api_decide_opportunity(
     response: dict = {"ok": True, "id": opp_id, "decision": body.decision}
 
     if body.decision == "DEEP_DIVE":
-        breakdown = await asyncio.to_thread(generate_deep_dive, opp_id)
+        breakdown, was_cached = await asyncio.to_thread(generate_deep_dive, opp_id, body.force)
+        updated = get_opportunity_detail(opp_id) or {}
         response["deep_dive_markdown"] = breakdown
+        response["deep_dive_cached"] = was_cached
+        response["deep_dive_updated_at"] = updated.get("deep_dive_updated_at")
     elif body.decision == "SMOKE_TEST":
         smoke = upsert_smoke_test(opp_id, goal_signups=50, deadline_days=7)
         response["smoke_test"] = smoke

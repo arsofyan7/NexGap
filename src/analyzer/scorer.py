@@ -10,6 +10,7 @@ from src.db import (
     get_supplier_matches,
     log_audit_event,
     save_opportunity,
+    save_opportunity_deep_dive,
 )
 from src.llm_router import LLMAllProvidersUnavailableError, llm_router
 from src.state import office_state
@@ -138,10 +139,15 @@ def run_scoring_batch(limit: int = 10) -> int:
     return scored
 
 
-def generate_deep_dive(opp_id: int) -> str:
+def generate_deep_dive(opp_id: int, force: bool = False) -> tuple[str, bool]:
+    """Generate or return cached Bedah MVP breakdown. Returns (markdown, was_cached)."""
     detail = get_opportunity_detail(opp_id)
     if not detail:
-        return "Opportunity tidak ditemukan."
+        return "Opportunity tidak ditemukan.", False
+
+    cached = (detail.get("deep_dive_markdown") or "").strip()
+    if cached and not force:
+        return cached, True
 
     office_state.set_worker_status("feasibility_lead", "WORKING", f"Deep-dive MVP #{opp_id}")
     try:
@@ -158,12 +164,21 @@ def generate_deep_dive(opp_id: int) -> str:
             },
             ensure_ascii=False,
         )
-        text, _provider = llm_router.generate_text(prompt, DEEP_DIVE_SYSTEM_PROMPT)
+        text, provider = llm_router.generate_text(prompt, DEEP_DIVE_SYSTEM_PROMPT)
+        if text and text.strip():
+            save_opportunity_deep_dive(opp_id, text.strip())
+            log_audit_event(
+                "feasibility_lead",
+                "SCORE",
+                f"Saved Bedah MVP #{opp_id} via {provider} ({'regen' if force else 'new'})",
+                status="OK",
+                details={"opportunity_id": opp_id, "provider": provider, "regenerated": force},
+            )
         office_state.set_worker_status("feasibility_lead", "IDLE", f"Completed deep-dive #{opp_id}")
-        return text
+        return text, False
     except Exception as exc:
         office_state.set_worker_status("feasibility_lead", "ERROR", f"Deep-dive #{opp_id} failed", last_error=str(exc))
-        return f"Gagal membuat bedah MVP: {exc}"
+        return f"Gagal membuat bedah MVP: {exc}", False
 
 
 def _clamp(val: Any) -> float:

@@ -1835,6 +1835,18 @@
           <div class="drawer-section-title mono">Opportunity Brief</div>
           <div class="opp-brief">${renderMarkdown(d.brief_markdown || '')}</div>
         </div>
+        ${d.deep_dive_markdown ? `
+        <div style="padding:12px;border-radius:12px;background:rgba(101,158,255,0.06);border:1px solid rgba(101,158,255,0.28);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <div>
+              <div class="drawer-section-title mono" style="margin:0;color:var(--blue);">Hasil Bedah MVP (Tersimpan)</div>
+              <div class="mono" style="font-size:10px;color:var(--muted);">Update: ${esc(d.deep_dive_updated_at || '-')} · dibuka instan tanpa LLM</div>
+            </div>
+            <button class="mini-btn mono" onclick="decide(${d.id}, 'DEEP_DIVE', true)">↻ Generate Ulang</button>
+          </div>
+          <div class="opp-brief">${renderMarkdown(d.deep_dive_markdown)}</div>
+        </div>
+        ` : ''}
         <div>
           <div class="drawer-section-title mono">Bukti (${(d.evidence || []).length})</div>
           <ul class="drawer-list">${evHtml || '<li style="color:var(--muted)">Tidak ada bukti.</li>'}</ul>
@@ -1854,28 +1866,35 @@
       `;
       document.getElementById('drawerFoot').innerHTML = `
         <button class="btn btn-save" onclick="decide(${d.id}, 'SHORTLIST')">Simpan</button>
-        <button class="btn btn-deep" onclick="decide(${d.id}, 'DEEP_DIVE')">Bedah MVP</button>
+        <button class="btn btn-deep" onclick="decide(${d.id}, 'DEEP_DIVE', false)">${d.deep_dive_markdown ? 'Lihat Bedah MVP' : 'Bedah MVP'}</button>
         <button class="btn btn-deep" onclick="decide(${d.id}, 'SMOKE_TEST')">Smoke Test</button>
         <button class="btn btn-save" onclick="decide(${d.id}, 'LAUNCH')">Launch</button>
         <button class="btn btn-drop" onclick="decide(${d.id}, 'ARCHIVE')">Buang</button>
       `;
     }
 
-    async function decide(id, decision) {
+    async function decide(id, decision, force = false) {
       if (decision === 'DEEP_DIVE') {
-        document.getElementById('modalTitle').textContent = 'Menyusun Bedah MVP & Supplier...';
-        document.getElementById('modalBody').textContent = 'Feasibility Lead sedang menganalisis via LLM Router...';
+        document.getElementById('modalTitle').textContent = force ? 'Menyusun Ulang Bedah MVP...' : 'Membuka Bedah MVP & Supplier...';
+        document.getElementById('modalBody').textContent = force ? 'Feasibility Lead sedang generate ulang via LLM Router...' : 'Mengambil cache tersimpan atau menganalisis via LLM Router...';
         document.getElementById('modalBg').classList.add('open');
       }
       const res = await fetch(`/api/opportunities/${id}/decision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision })
+        body: JSON.stringify({ decision, force })
       });
       const data = await res.json();
       if (decision === 'DEEP_DIVE' && data.deep_dive_markdown) {
+        const badge = data.deep_dive_cached
+          ? `<div class="mono" style="font-size:10.5px;color:var(--mint);margin-bottom:8px;">✓ Dimuat dari penyimpanan (${esc(data.deep_dive_updated_at || '-')}) — 0 token LLM</div>`
+          : `<div class="mono" style="font-size:10.5px;color:var(--blue);margin-bottom:8px;">✓ Berhasil dibuat &amp; disimpan ke database (${esc(data.deep_dive_updated_at || '-')})</div>`;
+        const regenBtn = `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;"><button class="mini-btn mono" onclick="decide(${id}, 'DEEP_DIVE', true)">↻ Generate Ulang</button></div>`;
         document.getElementById('modalTitle').textContent = `Bedah MVP & Supplier (#${id})`;
-        document.getElementById('modalBody').innerHTML = renderMarkdown(data.deep_dive_markdown);
+        document.getElementById('modalBody').innerHTML = badge + renderMarkdown(data.deep_dive_markdown) + regenBtn;
+        if (document.getElementById('oppDrawerBg').classList.contains('open')) {
+          openOppDetail(id);
+        }
       } else if ((decision === 'SMOKE_TEST' || decision === 'LAUNCH') && data.content_pack_queued) {
         closeOppDrawer();
         showGrowthNotice(`Peluang #${id} → ${decision}: Alya & Bagas sedang menyusun 5 aset konten + draf sniper di background.`);
